@@ -17,10 +17,16 @@ import datasets.nuswide_distill
 import datasets.voc2007_partial
 import datasets.coco2014_partial
 import datasets.nuswide_trainset_gt
+import datasets.voc2007 #这里是对voc2007.py的注册
+import datasets.cifar100 #这里是对cifar100.py的注册
+import datasets.coco2014 #这里是对coco2014.py的注册
+import datasets.imagenet
 
 import trainers.zsclip
 import trainers.Caption_distill_double
 import trainers.Caption_dual
+import trainers.customclip
+import trainers.siglip
 
 
 def print_args(args, cfg):
@@ -88,7 +94,7 @@ def extend_cfg(cfg):
     cfg.TRAINER.Caption.CTX_INIT = ""  # initialization words
     cfg.TRAINER.Caption.PREC = "fp32"  # fp16, fp32, amp
     cfg.TRAINER.Caption.CLASS_TOKEN_POSITION = "end"  # 'middle' or 'end' or 'front'
-    cfg.TRAINER.Caption.GL_merge_rate = 0.5
+    cfg.TRAINER.Caption.GL_merge_rate = 0.5 #控制融合全局和局部的比例
     # cfg.TRAINER.Caption.fewshot_TaI_merge_rate = 0.6
     # cfg.TRAINER.Caption.partial_TaI_merge_rate = 0.9
 
@@ -97,6 +103,17 @@ def extend_cfg(cfg):
     cfg.DATASET.partial_prob = 0.5
 
     cfg.TRAIN.LOSSFUNC = ""  # or "focal"
+    cfg.TRAIN.GLOBAL_LOCAL_RATIO = [1, 1]  # 全局和局部损失权重比例
+    cfg.TRAIN.LAMBDA_SUP = 0.0
+    cfg.TRAIN.LAMBDA_CONTENT = 1.0
+    cfg.TRAIN.LAMBDA_CONTEXT = 1.0
+    cfg.TRAIN.TEACHER_T = 1.0
+    cfg.TRAIN.ALPHA_TEACHER = 0.0
+    cfg.TRAIN.CHECKPOINT_FREQ = 1
+    cfg.TRAIN.BETA_FEAT = 0.0
+    cfg.TRAIN.BETA_LOGIT = 0.0
+    cfg.TRAIN.KD_TYPE = "" 
+
     cfg.TRAIN.IF_LEARN_SCALE = False
     cfg.TRAIN.IF_LEARN_spatial_SCALE = False
     cfg.TRAIN.spatial_SCALE_text = 50
@@ -148,8 +165,8 @@ def main(args):
         torch.backends.cudnn.benchmark = True
 
     print_args(args, cfg)
-    print("Collecting env info ...")
-    print("** System info **\n{}\n".format(collect_env_info()))
+    # print("Collecting env info ...")
+    # print("** System info **\n{}\n".format(collect_env_info()))
 
     trainer = build_trainer(cfg)
 

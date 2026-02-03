@@ -4,22 +4,121 @@
     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
+      {
+        "name": "🐢 Debug Dataloader | ZeroshotCLIP_distill | COCO2014",
+        "type": "python",
+        "request": "launch",
+        "program": "${file}",
+        "console": "integratedTerminal",
+        "justMyCode": false,
+        "args": [
+            "--root", "/home/czh/mnt/data/archive/VOC_dataset/",
+            "--trainer", "ZeroshotCLIP_distill",
+            "--dataset-config-file", "configs/datasets/coco2014.yaml",
+            "--config-file", "configs/trainers/ZeroshotCLIP_distill/vit_b32_coco2014.yaml",
+            "--output-dir", "output/debug_coco_dataloader"
+        ]
+    },    
+    {
+      "name": "🐢 Debug Dataloader | ZeroshotCLIP_distill | VOC",
+      "type": "python",
+      "request": "launch",
+      "program": "${file}",
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "args": [
+          "--root", "/home/czh/mnt/data/archive/VOC_dataset/",
+          "--trainer", "ZeroshotCLIP_distill",
+          "--dataset-config-file", "configs/datasets/voc2007.yaml",
+          "--config-file", "configs/trainers/ZeroshotCLIP_distill/vit_b32_voc2007.yaml",
+          "--output-dir", "output/debug_coco_dataloader"
+      ]
+  },
         {
-            "name": "Python: Current File",
+            "name": "Debug zsclip| vit | VOC2007",
             "type": "python",
             "request": "launch",
             "program": "${file}",
             "console": "integratedTerminal",
             "justMyCode": false,
-            "args": 
-                [
-                    "--root", "/home/qiangwenjie/datasets",
-                    "--trainer", "ZeroshotCLIP_dense", 
-                    "--dataset-config-file", "configs/datasets/voc2007_partial.yaml",
-                    "--config-file", "configs/trainers/zsclip/rn50.yaml",
-                    "--output-dir", "output/__debug__/ZeroshotCLIP",
-                    "--eval-only"
-                ]
-        }
-    ]
+            "args": [
+                "--root", "/home/czh/mnt/data/archive/VOC_dataset/",
+                "--trainer", "ZeroshotCLIP",
+                "--dataset-config-file", "configs/datasets/voc2007_distill.yaml",
+                "--config-file", "configs/trainers/zsclip//vit_b32.yaml",
+                "--output-dir", "output/debug_test",
+                "--eval-only"
+            ]
+    },
+        {
+            "name": "Debug zsclip| vit | cifar",
+            "type": "python",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "args": [
+                "--root", "/home/czh/mnt/data/archive/VOC_dataset/",
+                "--trainer", "ZeroshotCLIP",
+                "--dataset-config-file", "configs/datasets/cifar100.yaml",
+                "--config-file", "configs/trainers/zsclip/vit_b32_single.yaml",
+                "--model-dir", "output/voc2007-ln-last4/ZeroshotCLIP_LN/vit_b32_voc2007_bce/nctx16_cscFalse_ctpend/seed1",
+                "--output-dir", "output/debug_test/cifar",
+                "--eval-only"
+            ]
+    },
+    {
+            "name": "Debug zsclip| vit | imagenet",
+            "type": "python",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "args": [
+                "--root", "/home/czh/mnt/data/archive/VOC_dataset/",
+                "--trainer", "ZeroshotCLIP_LN",
+                "--dataset-config-file", "configs/datasets/imagenet.yaml",
+                "--config-file", "configs/trainers/zsclip/vit_b32_voc2007_bce.yaml",
+                "--model-dir", "output/voc2007-ln-last4/ZeroshotCLIP_LN/vit_b32_voc2007_bce/nctx16_cscFalse_ctpend/seed1",
+                "--output-dir", "output/debug_test/imagenet",
+                "--eval-only"
+            ]
+    },
+    {
+      "name": "Debug ZeroshotCLIP | RN50 | VOC2007",
+      "type": "python",
+      "request": "launch",
+      "program": "${workspaceFolder}/train_caption.py",
+      "console": "integratedTerminal",
+      "args": [
+        "--root", "/home/czh/mnt/data/archive/VOC_dataset/",
+        "--seed", "1",
+        "--trainer", "ZeroshotCLIP",
+        "--dataset-config-file", "configs/datasets/voc2007.yaml",
+        "--config-file", "configs/trainers/ZeroshotCLIP/rn50_voc2007.yaml",
+        "--output-dir", "output/voc2007_caption/ZeroshotCLIP/rn50/nctx16_cscFalse_ctpend/seed1",
+        "TRAINER.Caption.N_CTX", "16",
+        "TRAINER.Caption.CSC", "False",
+        "TRAINER.Caption.CLASS_TOKEN_POSITION", "end"
+      ]
+    },
+    {
+      "name": "Debug ZeroshotCLIP | ViT-B/32 | VOC2007",
+      "type": "python",
+      "request": "launch",
+      "program": "${workspaceFolder}/train_caption.py",
+      "console": "integratedTerminal",
+      "args": [
+        "--root", "/home/czh/mnt/data/archive/VOC_dataset/",
+        "--seed", "1",
+        "--trainer", "ZeroshotCLIP",
+        "--dataset-config-file", "configs/datasets/voc2007.yaml",
+        "--config-file", "configs/trainers/ZeroshotCLIP/vit_b32_voc2007.yaml",
+        "--output-dir", "output/voc2007_caption/ZeroshotCLIP/vit_b32/nctx16_cscFalse_ctpend/seed1",
+        "TRAINER.Caption.N_CTX", "16",
+        "TRAINER.Caption.CSC", "False",
+        "TRAINER.Caption.CLASS_TOKEN_POSITION", "end"
+      ]
+    }
+  ]
 }

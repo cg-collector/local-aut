@@ -666,3 +666,13 @@ class TrainerX(SimpleTrainer):
         domain = domain.to(self.device)
 
         return input, label, domain
+
+    def enable_ln_only(self, model):
+        for name, param in model.named_parameters():
+            shape_str = str(list(param.shape))
+            print(f"{name:<60} | shape: {shape_str:<25} | requires_grad: {param.requires_grad}")
+
+            param.requires_grad = False
+            if "ln" in name and ("weight" in name or "bias" in name):
+                param.requires_grad = True
+                print(f"[Trainable] {name}")

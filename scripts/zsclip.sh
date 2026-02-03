@@ -3,19 +3,19 @@
 cd ..
 
 # custom config
-DATA=/home/qiangwenjie/datasets
-TRAINER=ZeroshotCLIP_dense
+DATA=/home/czh/mnt/data/archive/VOC_dataset/ #后续想将VOC_dataset改名还没测试
+TRAINER=ZeroshotCLIP
 
 DATASET=$1
 CFG=$2  # config file
 
-export CUDA_VISIBLE_DEVICES=0
+# export CUDA_VISIBLE_DEVICES=0
 
 DIR=output/evaluation/${TRAINER}/${DATASET}/${CFG}
-if [ -d "$DIR" ]; then
-    echo "Results are available in ${DIR}. Skip this job"
-else
-    echo "Run this job andsave the output to ${DIR}"
+# if [ -d "$DIR" ]; then
+#     echo "Results are available in ${DIR}. Skip this job"
+# else
+    echo "Run this job and save the output to ${DIR}"
     python train_caption.py \
     --root ${DATA} \
     --trainer ${TRAINER} \
@@ -23,8 +23,13 @@ else
     --config-file configs/trainers/zsclip/${CFG}.yaml \
     --output-dir ${DIR} \
     --eval-only
-fi
+# fi
 
 # bash zsclip.sh voc2007_distill rn50
-# bash zsclip.sh coco2014_distill rn50
-# bash zsclip.sh nuswide_distill_limit rn50
+# bash zsclip.sh voc2007_distill vit_b32
+# bash zsclip.sh cifar100 vit_b32_cifar100
+# bash zsclip.sh imagenet vit_b32_single
+# CUDA_VISIBLE_DEVICES=1 bash zsclip.sh cifar100 vit_b32_single
+
+
+

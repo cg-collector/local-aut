@@ -73,26 +73,33 @@ class PromptLearner(nn.Module):
         # cfg_imsize = cfg.INPUT.SIZE[0]
         # assert cfg_imsize == clip_imsize, f"cfg_imsize ({cfg_imsize}) must equal to clip_imsize ({clip_imsize})"
 
+        # === NEW: 取 token_embedding 的设备 ===
+        device = clip_model.token_embedding.weight.device
+        # print(f"Using device: {device} for context vectors")
         if ctx_init:
             # use given words to initialize context vectors
             ctx_init = ctx_init.replace("_", " ")
             n_ctx = len(ctx_init.split(" "))
-            prompt = clip.tokenize(ctx_init)
+            prompt = clip.tokenize(ctx_init).to(device)
             with torch.no_grad():
                 embedding = clip_model.token_embedding(prompt).type(dtype)
-            ctx_vectors = embedding[0, 1 : 1 + n_ctx, :]
+            ctx_vectors = embedding[0, 1 : 1 + n_ctx, :].to(device) #第一个是 SOS token, 后面 n_ctx 个是 context tokens 各个维度Batch Length of tokens ctx_dim,这样操作将第一维度去掉
+            print(f'shape of ctx_vectors: {ctx_vectors.shape}')
             prompt_prefix = ctx_init
 
         else:
             # random initialization
             if cfg.TRAINER.Caption.CSC:
                 print("Initializing class-specific contexts")
-                ctx_vectors = torch.empty(n_cls, n_ctx, ctx_dim, dtype=dtype)
-                ctx_vectors_neg = torch.empty(n_cls, n_ctx, ctx_dim, dtype=dtype)
+                ctx_vectors = torch.empty(n_cls, n_ctx, ctx_dim, dtype=dtype, device=device)
+                ctx_vectors_neg = torch.empty(n_cls, n_ctx, ctx_dim, dtype=dtype, device=device)
+                print(f'shape of ctx_vectors: {ctx_vectors.shape}')
             else:
                 print("Initializing a generic context")
-                ctx_vectors = torch.empty(n_ctx, ctx_dim, dtype=dtype)
-                ctx_vectors_neg = torch.empty(n_ctx, ctx_dim, dtype=dtype)
+                ctx_vectors = torch.empty(n_ctx, ctx_dim, dtype=dtype, device=device)
+                ctx_vectors_neg = torch.empty(n_ctx, ctx_dim, dtype=dtype, device=device)
+                print(f'shape of ctx_vectors: {ctx_vectors.shape}')
+
             nn.init.normal_(ctx_vectors, std=0.02)
             nn.init.normal_(ctx_vectors_neg, std=0.02)
             prompt_prefix = " ".join(["X"] * n_ctx)
@@ -106,16 +113,16 @@ class PromptLearner(nn.Module):
         
         # temperature = torch.tensor(4.6, dtype=dtype)  # 
         # temperature = torch.tensor(4.24, dtype=dtype)  # 70
-        temperature = torch.tensor(3.91, dtype=dtype)  # 50
+        temperature = torch.tensor(3.91, dtype=dtype, device=device)  # 50
         self.temperature = nn.Parameter(temperature)
-        spatial_T = torch.tensor(3.0, dtype=dtype)  # 20
+        spatial_T = torch.tensor(3.0, dtype=dtype, device=device)  # 20
         self.spatial_T = nn.Parameter(spatial_T)
 
         classnames = [name.replace("_", " ") for name in classnames]
         name_lens = [len(_tokenizer.encode(name)) for name in classnames]
         prompts = [prompt_prefix + " " + name + "." for name in classnames]
 
-        tokenized_prompts = torch.cat([clip.tokenize(p) for p in prompts])
+        tokenized_prompts = torch.cat([clip.tokenize(p) for p in prompts]).to(device)
         with torch.no_grad():
             embedding = clip_model.token_embedding(tokenized_prompts).type(dtype)
 
@@ -127,7 +134,7 @@ class PromptLearner(nn.Module):
 
         # class agnostic token suffix
         prompts_nocls = [prompt_prefix + "."] * len(classnames)
-        tokenized_prompts_nocls = torch.cat([clip.tokenize(p) for p in prompts_nocls])
+        tokenized_prompts_nocls = torch.cat([clip.tokenize(p) for p in prompts_nocls]).to(device)
         with torch.no_grad():
             embedding_nocls = clip_model.token_embedding(tokenized_prompts_nocls).type(dtype)
         self.register_buffer("token_suffix_nocls", embedding_nocls[:, 1 + n_ctx :, :])  # EOS

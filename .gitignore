@@ -140,3 +140,35 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# 实验结果输出
+output/
+output_*/
+*.pth.tar
+*.pt
+*.ckpt
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Jupyter Notebook
+.ipynb_checkpoints
+*.ipynb
+
+# IDE
+.vscode/
+.idea/
+
+# 数据集（通常不提交）
+data/
+datasets/
+
+# 临时文件
+*.log
+*.swp
+*.swo
+*~

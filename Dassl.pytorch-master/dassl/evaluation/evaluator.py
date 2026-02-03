@@ -26,9 +26,114 @@ class EvaluatorBase:
         raise NotImplementedError
 
 
+# @EVALUATOR_REGISTRY.register()
+# class Classification(EvaluatorBase):
+#     """Evaluator for classification."""
+
+#     def __init__(self, cfg, lab2cname=None, **kwargs):
+#         super().__init__(cfg)
+#         self._lab2cname = lab2cname
+#         self._correct = 0
+#         self._total = 0
+#         self._per_class_res = None
+#         self._y_true = []
+#         self._y_pred = []
+#         if cfg.TEST.PER_CLASS_RESULT:
+#             assert lab2cname is not None
+#             self._per_class_res = defaultdict(list)
+
+#     def reset(self):
+#         self._correct = 0
+#         self._total = 0
+#         self._y_true = []
+#         self._y_pred = []
+#         if self._per_class_res is not None:
+#             self._per_class_res = defaultdict(list)
+
+#     def process(self, mo, gt):
+#         # mo (torch.Tensor): model output [batch, num_classes]
+#         # gt (torch.LongTensor): ground truth [batch]
+#         pred = mo.max(1)[1]
+#         if len(gt.shape) > 1:
+#             gt = gt.max(1)[1]
+#         matches = pred.eq(gt).float()
+#         self._correct += int(matches.sum().item())
+#         self._total += gt.shape[0]
+
+#         self._y_true.extend(gt.data.cpu().numpy().tolist())
+#         self._y_pred.extend(pred.data.cpu().numpy().tolist())
+
+#         if self._per_class_res is not None:
+#             for i, label in enumerate(gt):
+#                 label = label.item()
+#                 matches_i = int(matches[i].item())
+#                 self._per_class_res[label].append(matches_i)
+
+#     def evaluate(self):
+#         results = OrderedDict()
+#         acc = 100.0 * self._correct / self._total
+#         err = 100.0 - acc
+#         macro_f1 = 100.0 * f1_score(
+#             self._y_true,
+#             self._y_pred,
+#             average="macro",
+#             labels=np.unique(self._y_true)
+#         )
+
+#         # The first value will be returned by trainer.test()
+#         results["accuracy"] = acc
+#         results["error_rate"] = err
+#         results["macro_f1"] = macro_f1
+
+#         print(
+#             "=> result\n"
+#             f"* total: {self._total:,}\n"
+#             f"* correct: {self._correct:,}\n"
+#             f"* accuracy: {acc:.2f}%\n"
+#             f"* error: {err:.2f}%\n"
+#             f"* macro_f1: {macro_f1:.2f}%"
+#         )
+
+#         if self._per_class_res is not None:
+#             labels = list(self._per_class_res.keys())
+#             labels.sort()
+
+#             print("=> per-class result")
+#             accs = []
+
+#             for label in labels:
+#                 classname = self._lab2cname[label]
+#                 res = self._per_class_res[label]
+#                 correct = sum(res)
+#                 total = len(res)
+#                 acc = 100.0 * correct / total
+#                 accs.append(acc)
+#                 print(
+#                     "* class: {} ({})\t"
+#                     "total: {:,}\t"
+#                     "correct: {:,}\t"
+#                     "acc: {:.2f}%".format(
+#                         label, classname, total, correct, acc
+#                     )
+#                 )
+#             mean_acc = np.mean(accs)
+#             print("* average: {:.2f}%".format(mean_acc))
+
+#             results["perclass_accuracy"] = mean_acc
+
+#         if self.cfg.TEST.COMPUTE_CMAT:
+#             cmat = confusion_matrix(
+#                 self._y_true, self._y_pred, normalize="true"
+#             )
+#             save_path = osp.join(self.cfg.OUTPUT_DIR, "cmat.pt")
+#             torch.save(cmat, save_path)
+#             print('Confusion matrix is saved to "{}"'.format(save_path))
+
+#         return results
+
 @EVALUATOR_REGISTRY.register()
 class Classification(EvaluatorBase):
-    """Evaluator for classification."""
+    """Evaluator for single-label classification with optional dual-channel (aux) prediction."""
 
     def __init__(self, cfg, lab2cname=None, **kwargs):
         super().__init__(cfg)
@@ -38,6 +143,15 @@ class Classification(EvaluatorBase):
         self._per_class_res = None
         self._y_true = []
         self._y_pred = []
+
+        # 与 MLClassification 对齐的开关
+        self.activate_func = getattr(cfg.TEST, "EVALUATOR_ACT", None)
+        # 融合比例，缺省为 0.5；若存在 Caption 配置则沿用
+        self._merge_alpha = (
+            getattr(getattr(getattr(cfg, "TRAINER", object), "Caption", object), "GL_merge_rate", 0.5)
+            if hasattr(cfg, "TRAINER") else 0.5
+        )
+
         if cfg.TEST.PER_CLASS_RESULT:
             assert lab2cname is not None
             self._per_class_res = defaultdict(list)
@@ -50,19 +164,53 @@ class Classification(EvaluatorBase):
         if self._per_class_res is not None:
             self._per_class_res = defaultdict(list)
 
-    def process(self, mo, gt):
-        # mo (torch.Tensor): model output [batch, num_classes]
-        # gt (torch.LongTensor): ground truth [batch]
-        pred = mo.max(1)[1]
+    def _select_or_merge_logits(self, mo, mo_aux):
+        """
+        根据 self.activate_func 选择主/辅通道或融合后的 logits（均为 [B, C]）.
+        规则：
+          - default_merge_aux: 若提供 mo_aux，则返回 α*mo + (1-α)*mo_aux；否则返回 mo
+          - only_local: 若提供 mo_aux，则返回 mo_aux；否则回退 mo 并打印提示
+          - 其他/None: 直接返回 mo
+        """
+        act = self.activate_func
+        if act == "default_merge_aux":
+            if mo_aux is not None:
+                return mo * self._merge_alpha + mo_aux * (1.0 - self._merge_alpha)
+            return mo
+        elif act == "only_local":
+            if mo_aux is not None:
+                return mo_aux
+            print("[Classification] WARN: activate_func=only_local 但未提供 mo_aux，回退到主通道 mo。")
+            return mo
+        else:
+            return mo
+
+    def process(self, mo, gt, mo_aux=None):
+        """
+        Args:
+            mo (torch.Tensor): 主通道 logits，形状 [batch, num_classes]
+            gt (torch.LongTensor): 真实标签 [batch] 或 one-hot [batch, num_classes]
+            mo_aux (torch.Tensor, optional): 辅通道 logits，形状同 mo
+        """
+        # 选择/融合得到用于评测的 logits
+        logits = self._select_or_merge_logits(mo, mo_aux)
+
+        # 单标签分类按 argmax 取类别
+        pred = logits.max(1)[1]
+
+        # 兼容 one-hot 的 gt
         if len(gt.shape) > 1:
             gt = gt.max(1)[1]
+
         matches = pred.eq(gt).float()
         self._correct += int(matches.sum().item())
         self._total += gt.shape[0]
 
+        # 累积整体与 F1 统计
         self._y_true.extend(gt.data.cpu().numpy().tolist())
         self._y_pred.extend(pred.data.cpu().numpy().tolist())
 
+        # 按类统计
         if self._per_class_res is not None:
             for i, label in enumerate(gt):
                 label = label.item()
@@ -80,7 +228,6 @@ class Classification(EvaluatorBase):
             labels=np.unique(self._y_true)
         )
 
-        # The first value will be returned by trainer.test()
         results["accuracy"] = acc
         results["error_rate"] = err
         results["macro_f1"] = macro_f1
@@ -97,34 +244,29 @@ class Classification(EvaluatorBase):
         if self._per_class_res is not None:
             labels = list(self._per_class_res.keys())
             labels.sort()
-
             print("=> per-class result")
             accs = []
-
             for label in labels:
                 classname = self._lab2cname[label]
                 res = self._per_class_res[label]
                 correct = sum(res)
                 total = len(res)
-                acc = 100.0 * correct / total
-                accs.append(acc)
+                acc_i = 100.0 * correct / total
+                accs.append(acc_i)
                 print(
                     "* class: {} ({})\t"
                     "total: {:,}\t"
                     "correct: {:,}\t"
                     "acc: {:.2f}%".format(
-                        label, classname, total, correct, acc
+                        label, classname, total, correct, acc_i
                     )
                 )
             mean_acc = np.mean(accs)
             print("* average: {:.2f}%".format(mean_acc))
-
             results["perclass_accuracy"] = mean_acc
 
         if self.cfg.TEST.COMPUTE_CMAT:
-            cmat = confusion_matrix(
-                self._y_true, self._y_pred, normalize="true"
-            )
+            cmat = confusion_matrix(self._y_true, self._y_pred, normalize="true")
             save_path = osp.join(self.cfg.OUTPUT_DIR, "cmat.pt")
             torch.save(cmat, save_path)
             print('Confusion matrix is saved to "{}"'.format(save_path))
@@ -132,12 +274,11 @@ class Classification(EvaluatorBase):
         return results
 
 
-
 def average_precision(output, target):
     epsilon = 1e-8
 
     # sort examples
-    indices = output.argsort()[::-1]
+    indices = output.argsort()[::-1] #-1是进行反转的意思，降序排列
     # Computes prec@i
     total_count_ = np.cumsum(np.ones((len(output), 1)))
 

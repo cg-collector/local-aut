@@ -159,6 +159,95 @@ def ASL_loss(inputs, targets):
 
     return loss_fun(inputs, targets, thresh_pos=0.9, thresh_neg=0.9, if_partial=False)
 
+def build_vfm(name):
+    sam_ckpts = {
+        "sam-B": "sam_vit_b_01ec64.pth",
+        "sam-L": "sam_vit_l_0b3195.pth", 
+    }
+    
+    dinov2_ckpts = {
+        "dinov2-L": "dinov2_vitl14_reg",
+        "dinov2-B": "dinov2_vitb14_reg",
+    }
+
+    dino_ckpts = {
+        "dino-B-8": "dino_vitb8",
+        "dino-B-16": "dino_vitb16",
+    }
+
+    vfm = None
+    # if name.startswith("dinov2"):
+    #     try:
+    #         import timm
+    #     except ImportError:
+    #         raise RuntimeError("请先安装 timm：pip install timm")
+
+    #     # 映射到 timm 的 model name
+    #     timm_names = {
+    #         "dinov2-B": "vit_base_patch14_reg4_dinov2",
+    #         "dinov2-L": "vit_large_patch14_reg4_dinov2",
+    #     }
+    #     if name not in timm_names:
+    #         raise NotImplementedError(f"Unknown DINOv2 alias: {name}")
+
+    #     model_name = timm_names[name]
+
+    #     ckpt_path = None
+
+        # 1) 如果本地没有，就直接用 timm 的预训练权重
+        # vfm = timm.create_model(model_name, pretrained=(ckpt_path is None))
+        # vfm.eval().to(device).half()
+
+    # SAM
+    if name.startswith("sam"):
+        if name in sam_ckpts:
+            vit_type = "vit_b" if "B" in name else "vit_l"
+            checkpoint_name = sam_ckpts[name]
+            try:
+                vfm = sam_model_registry[vit_type](checkpoint=checkpoint_name).half()
+            except Exception as e:
+                raise RuntimeError(f"Failed to load SAM model '{name}' with checkpoint '{checkpoint_name}': {e}")
+        else:
+            raise NotImplementedError(f"VLM model '{name}' not supported under SAM category.")
+
+    # DINOv2
+    elif name.startswith("dinov2"):
+        if name in dinov2_ckpts:
+            model_name = dinov2_ckpts[name]
+            try:
+                vfm = torch.hub.load(
+                    'facebookresearch/dinov2',
+                    model_name,
+                    source='github'  
+                )
+            except Exception as e:
+                raise RuntimeError(f"Failed to load DINOv2 model '{name}': {e}")
+        else:
+            raise NotImplementedError(f"VLM model '{name}' not supported under DINOv2 category.")
+
+    # DINO
+    elif name.startswith("dino"):
+        if name in dino_ckpts:
+            model_name = dino_ckpts[name]
+            try:
+                vfm = torch.hub.load(
+                    'facebookresearch/dino',
+                    model_name,
+                    source='github'
+                ).half()
+            except Exception as e:
+                raise RuntimeError(f"Failed to load DINO model '{name}': {e}")
+        else:
+            raise NotImplementedError(f"VLM model '{name}' not supported under DINO category.")
+
+    else:
+        raise NotImplementedError(f"VLM model '{name}' not supported.")
+
+    for p in vfm.parameters():
+        p.requires_grad = False
+
+    return vfm
+
 
 import math
 

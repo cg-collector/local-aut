@@ -30,6 +30,14 @@ class Logger:
         if fpath is not None:
             mkdir_if_missing(osp.dirname(fpath))
             self.file = open(fpath, "w")
+            # write a single-line timestamp header when the log file is created
+            try:
+                header = "Run at: " + time.strftime("%Y-%m-%d %H:%M:%S") + "\n"
+                self.file.write(header)
+                self.file.flush()
+                os.fsync(self.file.fileno())
+            except Exception:
+                pass
 
     def __del__(self):
         self.close()
@@ -43,18 +51,32 @@ class Logger:
     def write(self, msg):
         self.console.write(msg)
         if self.file is not None:
-            self.file.write(msg)
+            # write directly to file (no per-line timestamp)
+            try:
+                self.file.write(msg)
+            except Exception:
+                pass
 
     def flush(self):
         self.console.flush()
         if self.file is not None:
-            self.file.flush()
-            os.fsync(self.file.fileno())
+            try:
+                self.file.flush()
+                os.fsync(self.file.fileno())
+            except Exception:
+                pass
 
     def close(self):
-        self.console.close()
+        try:
+            # do not close the original console stream; just flush it
+            self.console.flush()
+        except Exception:
+            pass
         if self.file is not None:
-            self.file.close()
+            try:
+                self.file.close()
+            except Exception:
+                pass
 
 
 def setup_logger(output=None):
