@@ -1,0 +1,98 @@
+diff --git a/trainers/siglip.py b/trainers/siglip.py
+index a5cab8a..31df65e 100644
+--- a/trainers/siglip.py
++++ b/trainers/siglip.py
+@@ -20,17 +20,25 @@ class SigLIP2LocalGlobal(nn.Module):
+     """
+     针对 open_clip.create_model_from_pretrained('hf-hub:timm/ViT-*-SigLIP2-*')
+     - global: model.encode_image(image, normalize=True)
+-    - local:  取 timm ViT tokens (CLS+patch) -> project -> token-to-text -> softmax 聚合
++    - local:  取 timm ViT tokens (CLS+patch) -> project -> 聚合
++
++    支持多种聚合方法：
++    - 'old': 原始方法（有bug，仅用于对比）
++    - 'gap': GAP-style（推荐，先聚合特征再计算logits）
++    - 'mean': logits层面平均
++    - 'max': logits层面最大值
+     """
+ 
+-    def __init__(self, openclip_model, text_features: torch.Tensor):
++    def __init__(self, openclip_model, text_features: torch.Tensor, aggregation='gap'):
+         """
+         openclip_model: open_clip 模型（create_model_from_pretrained 返回的 model）
+         text_features:  [C, D]，已 normalize（建议用 model.encode_text(..., normalize=True) 得到）
++        aggregation: 聚合方法，'gap'/'mean'/'max'/'old'
+         """
+         super().__init__()
+         self.model = openclip_model
+         self.register_buffer("text_features", text_features, persistent=True)
++        self.aggregation = aggregation
+ 
+         # logit_scale / logit_bias（SigLIP2 常有 bias）
+         self.has_bias = hasattr(self.model, "logit_bias")
+@@ -112,13 +120,39 @@ class SigLIP2LocalGlobal(nn.Module):
+         scale, bias = self._scale_bias()
+         logits_global = (img_global @ self.text_features.t()) * scale + bias  # [B,C]
+ 
+-        # ===== 局部分支（token 聚合）=====
+-        tokens = self._encode_image_tokens_timm_vit(image)  # [B,1+N,Cv]
+-        patches = self._project_tokens(tokens)              # [B,1+N,D]
++        # ===== 局部分支（patch token 聚合，排除 CLS）=====
++        tokens = self._encode_image_tokens_timm_vit(image)  # [B, 1+N, Cv]
++        patches = self._project_tokens(tokens)              # [B, 1+N, D]
++
++        # 关键修复：local 分支只用 patches（排除 CLS token）
++        # CLS token (index 0) 代表全局语义，已用于 global 分支
++        # patches (index 1:) 代表局部语义，用于 local 分支
++        patches_only = patches[:, 1:, :]                    # [B, N, D] 排除 CLS
++
++        # ✨ 根据配置选择聚合方法
++        if self.aggregation == 'gap':
++            # 方法1: GAP-style（推荐）- 先在特征层聚合，再计算logits
++            patches_aggregated = torch.mean(patches_only, dim=1)  # [B, D]
++            logits_local = (patches_aggregated @ self.text_features.t()) * scale + bias  # [B, C]
++
++        elif self.aggregation == 'mean':
++            # 方法2: logits层面平均
++            logits_tok = (patches_only @ self.text_features.t()) * scale + bias  # [B, N, C]
++            logits_local = torch.mean(logits_tok, dim=1)  # [B, C]
++
++        elif self.aggregation == 'max':
++            # 方法3: logits层面最大值
++            logits_tok = (patches_only @ self.text_features.t()) * scale + bias  # [B, N, C]
++            logits_local = torch.max(logits_tok, dim=1)[0]  # [B, C]
++
++        elif self.aggregation == 'old':
++            # ❌ 原始方法（有bug，仅用于对比）
++            logits_tok = (patches_only @ self.text_features.t()) * scale + bias  # [B, N, C]
++            w = torch.softmax(logits_tok, dim=1)                            # [B, N, C]
++            logits_local = torch.sum(logits_tok * w, dim=1)                 # [B, C]
+ 
+-        logits_tok = (patches @ self.text_features.t()) * scale + bias  # [B,N,C]
+-        w = torch.softmax(logits_tok, dim=1)                            # [B,N,C]
+-        logits_local = torch.sum(logits_tok * w, dim=1)                 # [B,C]
++        else:
++            raise ValueError(f"Unknown aggregation method: {self.aggregation}")
+ 
+         return logits_global, logits_local
+ 
+@@ -315,6 +349,10 @@ class SigLIP2(TrainerX):
+         cfg = self.cfg
+         classnames = self.dm.dataset.classnames
+ 
++        # 获取聚合方法（从配置中读取，默认为'gap'）
++        aggregation = getattr(cfg.MODEL, "LOCAL_AGGREGATION", "gap")
++        print(f"🔧 Using local aggregation method: {aggregation}")
++
+         print(f"🔧 Loading SigLIP2 via open_clip (backbone: {cfg.MODEL.BACKBONE.NAME})")
+         base_model, preprocess, tokenizer, used_id = load_siglip2_to_device(cfg, self.device)
+         print(f"✅ SigLIP2 loaded from: {used_id}")
+@@ -329,7 +367,7 @@ class SigLIP2(TrainerX):
+         with torch.no_grad():
+             text_features = base_model.encode_text(text, normalize=True)
+ 
+-        self.model = SigLIP2LocalGlobal(base_model, text_features).to(self.device)
++        self.model = SigLIP2LocalGlobal(base_model, text_features, aggregation=aggregation).to(self.device)
+ 
+         # 注册到 dassl（只测试，不需要 optimizer/scheduler）
+         self.register_model("model", self.model)
