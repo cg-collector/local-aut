@@ -36,7 +36,8 @@ TEST:
   FINAL_MODEL: "best_val"
   EVALUATOR :  "MLClassification"
   EVALUATOR_ACT : "default_merge_aux"
-  
+
 MODEL:
   BACKBONE:
     NAME: "hf-hub:timm/ViT-SO400M-16-SigLIP2-256"
+  LOCAL_AGGREGATION: "gap"  # 聚合方法: 'gap'/'mean'/'max'/'old'

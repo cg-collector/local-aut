@@ -1,6 +1,8 @@
 #!/bin/bash
 
 cd ..
+source ~/anaconda3/etc/profile.d/conda.sh
+conda activate siglip2
 
 # custom config
 DATA=/home/czh/mnt/data/archive/VOC_dataset/ #后续想将VOC_dataset改名还没测试
@@ -11,7 +13,7 @@ CFG=$2  # config file
 
 # export CUDA_VISIBLE_DEVICES=0
 
-DIR=output/evaluation/${TRAINER}/${DATASET}/${CFG}
+DIR=output/evaluation/${TRAINER}/${DATASET}/${CFG}_fixed
 # if [ -d "$DIR" ]; then
 #     echo "Results are available in ${DIR}. Skip this job"
 # else
