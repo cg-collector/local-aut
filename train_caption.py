@@ -27,6 +27,7 @@ import trainers.Caption_distill_double
 import trainers.Caption_dual
 import trainers.customclip
 import trainers.siglip
+import trainers.siglip_trainable
 
 
 def print_args(args, cfg):
@@ -115,6 +116,14 @@ def extend_cfg(cfg):
     cfg.TRAIN.KD_TYPE = "" 
 
     cfg.TRAIN.IF_LEARN_SCALE = False
+
+    # SigLIP2 local aggregation method
+    cfg.MODEL.LOCAL_AGGREGATION = "gap"  # 'gap'/'mean'/'max'/'old'
+
+    # SigLIP2 trainable local branch
+    cfg.MODEL.TRAINABLE_LOCAL = False  # 是否训练local branch
+    cfg.MODEL.NUM_PATCHES = 256  # patch数量
+    cfg.MODEL.EMBED_DIM = 1152  # SigLIP2-SO400M的embedding维度
     cfg.TRAIN.IF_LEARN_spatial_SCALE = False
     cfg.TRAIN.spatial_SCALE_text = 50
     cfg.TRAIN.spatial_SCALE_image = 50
